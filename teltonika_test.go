@@ -293,6 +293,65 @@ func TestCodecs16EncodeUDP(t *testing.T) {
 	}
 }
 
+// A Codec 8E record may carry an NX i/o element with a zero-length value.
+// Decoding it and encoding it again, as TCP or UDP, must keep it intact.
+func TestCodec8EZeroLengthNXRoundTrip(t *testing.T) {
+	packet := &Packet{
+		CodecID: Codec8E,
+		Data: []Data{{
+			TimestampMs: 1560166592000,
+			EventID:     1,
+			Priority:    1,
+			Elements: []IOElement{
+				{Id: 1, Value: []byte{1}},
+				{Id: 385, Value: []byte{}},
+				{Id: 11, Value: []byte{0, 0, 0, 0, 0x35, 0x44, 0xc8, 0x7a}},
+			},
+		}},
+	}
+
+	udp, err := EncodePacketUDP("352093086403655", 7, 1, packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// NX group: count 1, id 0x0181, length 0x0000, no value bytes.
+	if !strings.Contains(hex.EncodeToString(udp), "0001018100000") {
+		t.Errorf("zero-length NX element not encoded as NX: %x", udp)
+	}
+
+	for _, alloc := range []IOElementsAlloc{OnHeap, OnReadBuffer} {
+		_, decoded, err := DecodeUDPFromSlice(udp, &DecodeConfig{IoElementsAlloc: alloc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		elements := decoded.Packet.Data[0].Elements
+		if len(elements) != 3 || elements[2].Id != 385 || len(elements[2].Value) != 0 {
+			t.Fatalf("unexpected decoded elements: %+v", elements)
+		}
+
+		reUDP, err := EncodePacketUDP(decoded.Imei, 7, 1, decoded.Packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(reUDP, udp) {
+			t.Errorf("UDP round trip changed bytes:\n got  %x\n want %x", reUDP, udp)
+		}
+
+		tcp, err := EncodePacketTCP(decoded.Packet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, decodedTCP, err := DecodeTCPFromSlice(tcp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tcpElements := decodedTCP.Packet.Data[0].Elements
+		if len(tcpElements) != 3 || tcpElements[2].Id != 385 || len(tcpElements[2].Value) != 0 {
+			t.Fatalf("unexpected elements after TCP re-encode: %+v", tcpElements)
+		}
+	}
+}
+
 func TestTCPCodecsDecodeWithoutErrors(t *testing.T) {
 	cases := []string{
 		"000000000000003608010000016B40D8EA30010000000000000000000000000000000105021503010101425E0F01F10000601A014E0000000000000000010000C7CF",
@@ -431,6 +490,8 @@ func TestUDPCodecsDecodeMustFail(t *testing.T) {
 		"005FCAFE010700043335323039333038363430333635358E010000016B4F831C680100000000000000000000000000000000010005000100010100010011009D00010010015E2C880002000B000000003544C87A000E000000001DD7E06A000001",
 		"013DCAFE0105000F33353230393330383634303336353508010000016B4F815B30010000000000000000000000000000000103021503010101425DBC000001",
 		"015BCAFE0101000F33353230393430383532333135393210070000015117E40FE80000000000000000000000000000000000EF05050400010000030000B40000EF01010042111A000001",
+		// Codec 8E: header declares 6 i/o elements, the record holds 5.
+		"005FCAFE0107000F3335323039333038363430333635358E010000016B4F831C680100000000000000000000000000000000010006000100010100010011009D00010010015E2C880002000B000000003544C87A000E000000001DD7E06A000001",
 	}
 
 	for _, s := range cases {
