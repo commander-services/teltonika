@@ -685,6 +685,10 @@ func decodeElementsCodec8(reader *byteReader, data *Data) error {
 			k++
 		}
 	}
+
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
+	}
 	return nil
 }
 
@@ -740,6 +744,10 @@ func decodeElementsCodec16(reader *byteReader, data *Data) error {
 			}
 			k++
 		}
+	}
+
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
 	}
 	return nil
 }
@@ -818,6 +826,10 @@ func decodeElementsCodec8E(reader *byteReader, data *Data) error {
 			Value: value,
 		}
 		k++
+	}
+
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
 	}
 	return nil
 }
