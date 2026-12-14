@@ -686,6 +686,9 @@ func decodeElementsCodec8(reader *byteReader, data *Data) error {
 		}
 	}
 
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
+	}
 	return nil
 }
 
@@ -743,6 +746,9 @@ func decodeElementsCodec16(reader *byteReader, data *Data) error {
 		}
 	}
 
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
+	}
 	return nil
 }
 
@@ -822,6 +828,9 @@ func decodeElementsCodec8E(reader *byteReader, data *Data) error {
 		k++
 	}
 
+	if k != int(ioCount) {
+		return fmt.Errorf("i/o element count mismatch, header declares %d, found %d", ioCount, k)
+	}
 	return nil
 }
 
@@ -1264,10 +1273,9 @@ func calculateElementsSizeCodec8E(elements []IOElement) (int, error) {
 		if length > 65535 {
 			return 0, fmt.Errorf("IOElement[%d].Value length %d too high (> 65535)", i, length)
 		}
-		if length == 0 {
-			return 0, fmt.Errorf("IOElement[%d].Value length is 0", i)
-		}
-
+		// A zero-length value is valid in Codec 8E: it is sent as an NX
+		// element (id, length 0x0000) and the decoder accepts it, so the
+		// encoder must too, or a decoded packet cannot be re-encoded.
 		if length != 1 && length != 2 && length != 4 && length != 8 {
 			expectedSize += length + 4
 		} else {
